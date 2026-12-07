@@ -1,0 +1,72 @@
+# =============================================================================
+# Skynopy - Technical challenge, Part 2: hardening a ground station
+# =============================================================================
+# Common starting point for all candidates.
+#
+# Prerequisites: VirtualBox (or libvirt) + Vagrant.
+# Getting started: `vagrant up` then `vagrant ssh`.
+#
+# Goal: harden THIS VM. Measure the Lynis score BEFORE any change
+# (a script is provided below), apply your measures -- ideally via an
+# Ansible playbook -- then measure again. Deliver the playbook + both reports.
+# =============================================================================
+
+Vagrant.configure("2") do |config|
+
+  # Base: current LTS. "bento/debian-12" can also be used.
+  config.vm.box = "bento/ubuntu-24.04"
+
+  # IMPORTANT (reproducibility): pin the box version so everyone starts
+  # from an identical image and Lynis scores are comparable.
+  # Get the current version from https://portal.cloud.hashicorp.com/vagrant/discover/bento
+  # then uncomment and fill in the following line:
+  # config.vm.box_version = "202X.XX.XX"
+
+  config.vm.hostname = "gs-station-01"
+  config.vm.network "private_network", type: "dhcp"
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.name   = "skynopy-gs-station"
+    vb.memory = 1024
+    vb.cpus   = 1
+  end
+
+  # ---------------------------------------------------------------------------
+  # Helper script: measures the "before" Lynis score.
+  # Run manually inside the VM:  sudo /opt/lynis-baseline.sh
+  # ---------------------------------------------------------------------------
+  config.vm.provision "shell", inline: <<-SHELL
+    cat > /opt/lynis-baseline.sh <<'EOF'
+#!/bin/bash
+set -e
+apt-get update -qq
+apt-get install -y -qq lynis >/dev/null
+echo "=== Lynis - baseline report ($(date -u)) ==="
+lynis audit system --quiet
+echo
+echo "Hardening index:"
+grep -i "hardening index" /var/log/lynis.log || true
+echo "Full report: /var/log/lynis-report.dat"
+EOF
+    chmod +x /opt/lynis-baseline.sh
+  SHELL
+
+  # ---------------------------------------------------------------------------
+  # OPTIONAL: seed a few realistic weaknesses to fix.
+  # Uncomment this block to give the candidate real audit work and to tie
+  # in with Part 3 (this is the kind of machine that gets compromised
+  # there). Leave it commented out to start from a vanilla base.
+  # ---------------------------------------------------------------------------
+  # config.vm.provision "shell", inline: <<-SHELL
+  #   # SSH password authentication allowed (should be disabled)
+  #   sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+  #   # Service account with a weak password
+  #   useradd -m -s /bin/bash svc-deploy && echo 'svc-deploy:Skynopy2024' | chpasswd
+  #   # Overly permissive sudo rule
+  #   echo 'svc-deploy ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-svc-deploy
+  #   # Unnecessary exposed service
+  #   apt-get install -y -qq telnetd >/dev/null 2>&1 || true
+  #   systemctl restart ssh
+  # SHELL
+
+end
